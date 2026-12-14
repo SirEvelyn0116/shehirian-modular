@@ -925,12 +925,12 @@ Built after the Phase 0–5 core, recorded here so the reasoning survives.
   `ui-strings.json` (en/fr filled; ar/hy provisional) **and to the Google Sheet**, so the production
   Sheet-sync build keeps it. `bulgur-carrot-pineapple-salad` and `bulgur-cherry-custard` are now
   free to publish.
-- **DEFERRED — `formatDuration` shows English durations on FR/HY recipe pages.** The duration
-  formatter (`recipes-app/src/formatDuration.js`, plus its deliberately-parallel twins in
-  `generate-index.js` and `sections/recipes/render.js`) only special-cases `lang === 'ar'`; FR and
-  HY fall through to English formatting. Cosmetic while FR/HY pages are unpublished, but **must be
-  fixed before publishing any FR or HY recipe.** Fix all three copies together (the §3 "layout
-  maintained twice" tax applies to this helper too).
+- **FIXED 2026-12-14 — `formatDuration` showed English durations on FR/HY.** The built pages
+  (`generate-index.js`) and the homepage section (`sections/recipes/render.js`) already had FR
+  and HY wording; the admin preview copy (`recipes-app/src/formatDuration.js`) still only
+  special-cased `ar`, so the admin tool's Preview and replica showed FR/HY times in English. All
+  three copies now match, carry 60+ minutes into hours (`PT65M` reads `1 h 5 min`), and
+  `tests/unit/formatDuration.test.js` checks every copy in all four languages.
 - **TESTED 2026-09-29 — works in the Canadian sandbox; confirm production with the Clover rep.** The CA test merchant offers Ecommerce API tokens (type "Hosted checkout"); `scripts/clover-checkout-test.js` created a checkout session, a sandbox test-card payment went through, and Clover recorded a paid (`locked`) order for the exact cart total ($18.97). So the "US-only" region table looks outdated, at least for the sandbox. Remaining: ask the store's Clover rep to enable Hosted Checkout (ecommerce) on the live account and quote online fees. The ecommerce private key lives only in local `.env` (`CLOVER_ECOMM_PRIVATE_KEY`); nothing on the site uses it yet.
   Original question, kept for context: **Can the store take online payments through Clover in Canada?** Needed for the "order online, pick up in store" pilot (or shipped orders). Clover's docs conflict: the Hosted Checkout page lists the US and Canada, but the region-features table lists the Ecommerce API (which Hosted Checkout is part of) as US-only. Test it on the Canadian sandbox merchant with `scripts/clover-checkout-test.js` (needs the merchant's Ecommerce private key from Settings > Ecommerce > Ecommerce API tokens — if that setting is missing for a Canadian merchant, that is the answer), then confirm with the store's Clover rep before pitching it. Fallback if Clover can't: take payment with a processor that supports Canada (e.g. Stripe) and push the order into Clover via the Orders REST API, which isn't region-restricted — the shopkeeper's side stays the same, at the cost of a second set of fees and a second account.
 
