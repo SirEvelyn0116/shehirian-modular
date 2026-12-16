@@ -113,6 +113,14 @@ export default function RecipesApp() {
   if (!ready) {
     return <div className="recipes-loading">Checking your access…</div>;
   }
+  // Signed out (the widget's 'init' said so) or signed in with no recipe
+  // role: show neither view. Falling through would pick the Review view,
+  // which asks the API for the approval preview without a token. When the
+  // visitor signs in on the page, 'login' brings the roles and a per-recipe
+  // link's recipe opens then.
+  if (!canSeeList && !canSeeReview) {
+    return <div className="recipes-loading">Sign in to see the recipes.</div>;
+  }
 
   return (
     <>
