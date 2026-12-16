@@ -286,10 +286,13 @@ function rewriteRecipeIndexPaths(pageHtml, lang) {
 // Helper: format ISO 8601 durations (PT#H#M) to human-friendly localized strings
 function formatDuration(iso, lang) {
   if (!iso) return '';
-  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?/);
+  const m = String(iso).match(/PT(?:(\d+)H)?(?:(\d+)M)?/);
   if (!m) return iso;
-  const hrs = parseInt(m[1] || '0', 10);
-  const mins = parseInt(m[2] || '0', 10);
+  let hrs = parseInt(m[1] || '0', 10);
+  let mins = parseInt(m[2] || '0', 10);
+  // "PT65M" reads as "1 h 5 min", not "65 minutes".
+  hrs += Math.floor(mins / 60);
+  mins %= 60;
   if (lang === 'fr') {
     if (hrs && mins) return `${hrs} h ${mins} min`;
     if (hrs) return `${hrs} h`;
