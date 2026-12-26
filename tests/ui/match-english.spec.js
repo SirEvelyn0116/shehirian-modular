@@ -50,8 +50,10 @@ test('Match English gives French the English number of ingredient boxes and save
   expect(JSON.parse(rows[0].old_value)).toEqual(['1 tasse de grain test']);
 
   // Coming back to the recipe shows the saved list, not the old single box.
+  // (The list stays expanded after Back, so there's no Expand all to press.)
   await page.getByRole('button', { name: /Back to recipes/ }).click();
-  await openPilaf(page, 'French');
+  await page.locator('button.recipe-picker-item', { hasText: 'Fixture Pilaf' }).click();
+  await page.locator('.recipe-replica-lang-tabs .view-tab', { hasText: 'French' }).click();
   await expect(boxes(page)).toHaveCount(3);
   await expect(boxes(page).nth(2)).toHaveText('1 c. à soupe de beurre test');
 });
