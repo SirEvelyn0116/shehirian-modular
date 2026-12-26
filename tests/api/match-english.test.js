@@ -58,7 +58,7 @@ describe('saving a whole list', () => {
     assert.deepEqual(paths, ['ar ingredients[0]', 'fr ingredients', 'fr instructions[0]']);
   });
 
-  test("refuses while someone else has a pending item edit on that list, and changes nothing", async () => {
+  test('refuses while someone else has a pending item edit on that list, and changes nothing', async () => {
     await ctx.seedEdit({
       slug: 'fixture-pilaf',
       fieldPath: 'ingredients[0]',

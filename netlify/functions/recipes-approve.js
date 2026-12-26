@@ -1,7 +1,7 @@
 const { requireRole } = require('./_shared/requireRole');
 const { getSql } = require('./_shared/db');
 const { getFile, putFile, getBranchHeadSha } = require('./_shared/github');
-const { classifyEdits, applyEditsToJson, filterAlreadyLogged } = require('./_shared/approveLogic');
+const { classifyEdits, applyEditsToJson, filterAlreadyLogged, listCountWarnings } = require('./_shared/approveLogic');
 const { fireBuildHook } = require('./_shared/buildHook');
 const { PUBLISHED } = require('./_shared/fieldPath');
 
@@ -157,6 +157,10 @@ exports.handler = async (event, context) => {
           totalRequested: editIds.length,
           totalApplied: nonConflicting.length,
           totalConflicts: conflicts.length,
+          // Lists in this batch's recipes that would still differ from
+          // English (or hold an empty line) once it ships. Shown in the
+          // confirm panel as a warning; approving is still allowed.
+          countWarnings: listCountWarnings(applyEditsToJson(file.json, toApply), nonConflicting),
         }),
       };
     }

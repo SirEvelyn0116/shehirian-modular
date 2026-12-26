@@ -79,7 +79,9 @@ test('extra lines past the English count are marked for removal, and Undo puts t
 test('Match English works for a language with no ingredients at all', async ({ openAdminAs }) => {
   const page = await openAdminAs('translator');
   await openPilaf(page, 'Arabic');
-  await expect(ingredients(page).locator('.match-english-count')).toHaveText('Arabic has 0 ingredients, English has 3.');
+  await expect(ingredients(page).locator('.match-english-count')).toHaveText(
+    'Arabic has 0 ingredients, English has 3.',
+  );
   await ingredients(page).getByRole('button', { name: 'Match English' }).click();
   await expect(boxes(page)).toHaveCount(3);
   await expect(boxes(page).first()).toHaveText('(empty)');
@@ -115,7 +117,13 @@ test('the approve confirm panel warns when a recipe in the batch still differs f
   openAdminAs,
   db,
 }) => {
-  await seedEdit(db, { slug: 'fixture-pilaf', lang: 'fr', fieldPath: 'title', oldValue: 'Pilaf test', newValue: 'Pilaf' });
+  await seedEdit(db, {
+    slug: 'fixture-pilaf',
+    lang: 'fr',
+    fieldPath: 'title',
+    oldValue: 'Pilaf test',
+    newValue: 'Pilaf',
+  });
   const page = await openAdminAs('approver');
   await page.locator('.recipes-mode-tabs .view-tab', { hasText: 'Review' }).click();
   await page.locator('.recipe-approval-approve-btn').click();

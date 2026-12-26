@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { filledItems, filledSteps } = require('./netlify/functions/_shared/listItems');
 
 const BASE_URL = process.env.BASE_URL || '';
 const buildTime = new Date().toLocaleString('en-CA', { timeZone: 'America/Toronto' });
@@ -1099,8 +1100,8 @@ function writeAllRecipesPages() {
         // ingredients/instructions in that JSON for an unpublished language
         // would be exactly the leak stage 2 closed on the actual page, just
         // reopened through the data file instead of the markup.
-        ingredients: isPublished ? ((r.ingredients && r.ingredients[lang]) || []) : [],
-        instructions: isPublished ? ((r.instructions && r.instructions[lang]) || []) : [],
+        ingredients: isPublished ? filledItems(r.ingredients && r.ingredients[lang]) : [],
+        instructions: isPublished ? filledItems(r.instructions && r.instructions[lang]) : [],
         category: isPublished ? normalizeCategory(rawCategory, lang) : '',
         cuisine: isPublished ? ((r.recipeCuisine && (r.recipeCuisine[lang] || r.recipeCuisine.en)) || '') : '',
         prepTime: isPublished ? (r.prepTime || '') : '',
@@ -1271,8 +1272,10 @@ function writeAllRecipesPages() {
 
       const title = (recipe.title && recipe.title[lang]) || recipe.title && recipe.title.en || recipe.slug;
       const description = (recipe.description && recipe.description[lang]) || '';
-      const ingredients = (recipe.ingredients && recipe.ingredients[lang]) || [];
-      const instructions = (recipe.instructions && recipe.instructions[lang]) || [];
+      // Empty or space-only lines (an emptied box in the admin tool) are
+      // left out. Steps keep their original number for their photos.
+      const ingredients = filledItems(recipe.ingredients && recipe.ingredients[lang]);
+      const instructions = filledSteps(recipe.instructions && recipe.instructions[lang]);
 
       const jsonld = {
         '@context': 'https://schema.org/',
@@ -1288,7 +1291,7 @@ function writeAllRecipesPages() {
         cookTime: recipe.cookTime || '',
         totalTime: recipe.totalTime || '',
         recipeIngredient: ingredients,
-        recipeInstructions: instructions.map(s => ({ '@type': 'HowToStep', text: s })),
+        recipeInstructions: instructions.map(step => ({ '@type': 'HowToStep', text: step.text })),
         // Hidden-only home for the common "bulgur" spelling (see SEO_KEYWORDS).
         keywords: [...new Set([...recipeKeywords(recipe, lang), 'bulgur', 'bulgur wheat'])].join(', ')
       };
@@ -1395,7 +1398,7 @@ ${buildRecipeMetaHtml(recipe, lang, t)}
     <section class="recipe-section recipe-steps recipe-instructions">
       <h2>${t('section_instructions')}</h2>
       <ol>
-        ${instructions.map((s, i) => `<li>${s}${buildStepImageHtml(recipe, i, title)}</li>`).join('\n')}
+        ${instructions.map(step => `<li>${step.text}${buildStepImageHtml(recipe, step.index, title)}</li>`).join('\n')}
       </ol>
     </section>${variationsHtml}` : `<header class="recipe-header recipe-header-coming-soon">
       <h1>${title}</h1>${buildRecipeImageHtml(recipe, title)}

@@ -4,6 +4,16 @@
 const SCALAR_FIELDS = ['title', 'description', 'recipeCategory', 'recipeCuisine', 'recipeYield'];
 const ARRAY_FIELDS = ['ingredients', 'instructions'];
 
+// Whole-list paths ("Match English"): a bare `ingredients` or `instructions`
+// stands for the language's whole list. In fieldStates its value is the
+// list itself (an array); it's sent to and stored by the API as JSON. Same
+// grammar as netlify/functions/_shared/fieldPath.js.
+const isListPath = fieldPath => ARRAY_FIELDS.includes(fieldPath);
+const listOf = (recipe, key, lang) => {
+  const list = recipe[key] && recipe[key][lang];
+  return Array.isArray(list) ? list : [];
+};
+
 function parseFieldPath(fieldPath) {
   const m = fieldPath.match(/^(\w+)\[(\d+)\]$/);
   if (m) return { key: m[1], index: Number(m[2]) };
@@ -51,4 +61,4 @@ function applyCurrentEdits(recipe, fieldStates, lang) {
   return clone;
 }
 
-export { parseFieldPath, getFieldValue, buildEditableFieldPaths, applyCurrentEdits };
+export { ARRAY_FIELDS, isListPath, listOf, parseFieldPath, getFieldValue, buildEditableFieldPaths, applyCurrentEdits };
