@@ -53,10 +53,10 @@
       "totalTime": "PT25M",
       "recipeYield": { "en": "2 servings", "fr": "2 portions", "ar": "حصتان", "hy": "2 բաժին" },
       "ingredients": {
-        "en": ["1 cup test grain"],
+        "en": ["1 cup test grain", "2 cups test broth", "1 tbsp test butter"],
         "fr": ["1 tasse de grain test"],
-        "ar": ["كوب حبوب"],
-        "hy": ["1 բաժակ հացահատիկ"]
+        "ar": [],
+        "hy": ["1 բաժակ հացահատիկ", "2 բաժակ արգանակ", "1 ճ.գ. կարագ", "աղ"]
       },
       "instructions": {
         "en": ["Cook the test grain."],

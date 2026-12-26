@@ -50,7 +50,7 @@ describe('GET /api/recipes/:slug', () => {
     const res = await ctx.request('GET', '/api/recipes/fixture-pilaf', { as: 'translator' });
     assert.equal(res.status, 200);
     assert.equal(res.json.slug, 'fixture-pilaf');
-    assert.deepEqual(res.json.ingredients.ar, ['كوب حبوب']);
+    assert.deepEqual(res.json.ingredients.fr, ['1 tasse de grain test']);
   });
 
   test('404s for an unknown recipe', async () => {
