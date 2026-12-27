@@ -53,12 +53,14 @@ API and browser tests go through `tests/support/server.js`:
   Netlify's redirect rules this site uses, not Netlify's own engine.
 
 Recipe data in these tests is `tests/fixtures/all-recipes.json`: two invented recipes, not client
-content. The build-output tests read the real build of the committed content.
+content. The pilaf's ingredient lists deliberately differ in length (3 English, 1 French, none in
+Arabic, 4 in Armenian) for the Match English tests. The build-output tests read the real build of the committed content.
 
 ## What each suite checks
 
 **Unit** (`tests/unit/`): the approve action's conflict guard, apply-to-JSON transform and
-idempotency filter (`approveLogic.js`); the Clover sales summary (`cloverSales.js`).
+idempotency filter (`approveLogic.js`); whole-list ("Match English") paths, the count warning and
+the blank-line filter (`matchEnglish.test.js`); the Clover sales summary (`cloverSales.js`).
 
 **API** (`tests/api/`):
 - Role checks: every admin endpoint refuses anonymous callers (401), signed-in users without a role

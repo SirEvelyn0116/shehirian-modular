@@ -4,7 +4,8 @@
 // parts of the approve flow can be unit-tested with fixtures instead of a
 // real database and a real GitHub commit. recipes-approve.js is the only
 // caller; it does all the I/O and wires these together.
-const { getFieldValue, setFieldValue } = require('./fieldPath');
+const { PUBLISHED, LIST_FIELDS, isListPath, parseFieldPath, getFieldValue, setFieldValue } = require('./fieldPath');
+const { isFilled } = require('./listItems');
 
 // The conflict-guard comparison. For each pending edit, compares the value
 // currently live in `allRecipesJson` at the edit's fieldPath against the
@@ -32,10 +33,25 @@ function classifyEdits(allRecipesJson, edits) {
   const conflicts = [];
   const alreadyAppliedInFile = [];
 
+  // A whole-list edit ("Match English") replaces the list, so an item edit
+  // on the same recipe, language and list in the same batch would be
+  // written into (or over) the wrong shape. The list edit wins and the item
+  // edit is skipped as a conflict. edit-create.js keeps the two from being
+  // pending together in normal use; this is the safety net.
+  const listKeys = new Set(
+    edits.filter((e) => isListPath(e.field_path)).map((e) => `${e.recipe_slug}|${e.lang}|${e.field_path}`),
+  );
+
   edits.forEach((edit) => {
     const recipe = recipesBySlug[edit.recipe_slug];
     if (!recipe) {
       conflicts.push({ ...edit, reason: 'recipe-not-found', currentValue: null });
+      return;
+    }
+
+    const { key, index } = parseFieldPath(edit.field_path);
+    if (index !== null && listKeys.has(`${edit.recipe_slug}|${edit.lang}|${key}`)) {
+      conflicts.push({ ...edit, reason: 'replaced-by-list', currentValue: getFieldValue(recipe, edit.field_path, edit.lang) });
       return;
     }
 
@@ -111,4 +127,43 @@ function filterAlreadyLogged(edits, editLogRows) {
   return { needsLogging, alreadyLogged };
 }
 
-module.exports = { classifyEdits, applyEditsToJson, filterAlreadyLogged };
+// The count warning shown before approve. For every recipe and target
+// language touched by `edits`, compares each list's length in
+// `allRecipesJson` (normally the JSON with the batch already applied) with
+// English, and counts empty lines. Returns one entry per list that still
+// differs or has an empty line; an empty array means nothing to warn about.
+// A warning, not a block: some recipes may be fine with a different count.
+function listCountWarnings(allRecipesJson, edits) {
+  const recipesBySlug = {};
+  (allRecipesJson.recipes || []).forEach((r) => { recipesBySlug[r.slug] = r; });
+
+  const seen = new Set();
+  const warnings = [];
+  edits.forEach((edit) => {
+    if (edit.lang === 'en' || edit.field_path === PUBLISHED) return;
+    const pair = `${edit.recipe_slug}|${edit.lang}`;
+    if (seen.has(pair)) return;
+    seen.add(pair);
+    const recipe = recipesBySlug[edit.recipe_slug];
+    if (!recipe) return;
+    LIST_FIELDS.forEach((field) => {
+      const english = (recipe[field] && recipe[field].en) || [];
+      const list = (recipe[field] && recipe[field][edit.lang]) || [];
+      const blanks = list.filter((item) => !isFilled(item)).length;
+      if (list.length !== english.length || blanks > 0) {
+        warnings.push({
+          slug: recipe.slug,
+          title: (recipe.title && recipe.title.en) || recipe.slug,
+          lang: edit.lang,
+          field,
+          count: list.length,
+          englishCount: english.length,
+          blanks,
+        });
+      }
+    });
+  });
+  return warnings;
+}
+
+module.exports = { classifyEdits, applyEditsToJson, filterAlreadyLogged, listCountWarnings };

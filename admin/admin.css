@@ -714,3 +714,33 @@ tr.row-publish .key-cell { font-weight: 600; }
 .recipe-reject-reason span { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 .recipe-reject-reason textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #d1d5db; border-radius: 4px; }
 .recipe-reject-hint { font-size: 0.82rem; color: #6b7280; }
+
+/* ---- Match English (whole-list edits, build spec §1) ---- */
+.match-english-bar {
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  margin: 0.25rem 0 0.5rem; padding: 0.4rem 0.6rem;
+  background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; font-size: 0.9rem;
+}
+.match-english-count { color: #92400e; }
+.match-english-btn, .match-english-undo {
+  font: inherit; font-size: 0.85rem; padding: 0.2rem 0.7rem; border-radius: 4px; cursor: pointer;
+  border: 1px solid #b45309; background: #fff; color: #92400e;
+}
+.match-english-btn:hover, .match-english-undo:hover { background: #fef3c7; }
+.match-english-undo { margin-top: 0.4rem; }
+.match-english-list > li { margin-bottom: 0.35rem; }
+.match-english-ref { display: block; font-size: 0.78rem; color: #6b7280; }
+.match-english-removed { margin-top: 0.5rem; font-size: 0.85rem; color: #991b1b; }
+.match-english-removed p { margin: 0 0 0.2rem; }
+.match-english-old { margin-top: 0.5rem; font-size: 0.85rem; color: #4b5563; }
+.match-english-rejected { font-size: 0.85rem; color: #991b1b; margin: 0.25rem 0; }
+.val-list { margin: 0; padding-inline-start: 1.2rem; }
+.val-list-removed { text-decoration: line-through; }
+.val-same { color: #6b7280; }
+.val-list-count { display: block; margin-top: 0.3rem; font-size: 0.8rem; color: #6b7280; }
+.recipe-approve-count-warning {
+  margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 6px;
+  background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+}
+.recipe-approve-count-warning p { margin: 0 0 0.25rem; font-weight: 600; }
+.recipe-approve-count-warning ul { margin: 0; padding-inline-start: 1.2rem; }

@@ -147,12 +147,35 @@ from this file** by `generate-index.js` and must never be edited directly.
 `fieldPath` grammar (v1):
 - scalar: `title`, `description`, `recipeCategory`, `recipeCuisine`, `recipeYield`
 - array item: `ingredients[2]`, `instructions[0]`
+- whole list (added 2026-12, "Match English"): `ingredients`, `instructions` with no index. The
+  value is the language's entire list as JSON (`["…","…"]`), so the conflict guard compares the
+  whole list as one string and approve writes the whole array.
 
 ### v1 scope boundary
 
 v1 edits **existing strings in place**. No structural changes: no add/remove/reorder of
 ingredients or steps, no create/delete recipes, no editing `slug`/`categoryId`/times. Those are
 v2 (index-based `fieldPath` assumes stable array shape).
+
+**Exception, 2026-12: Match English.** Many FR/AR/HY lists came from a condensed source and don't
+have the English number of lines (on 2026-12-26: 18 of 43 recipes differ, 6 have no FR/AR/HY
+items at all). Step photos (`stepImages`) are stored by step number, so they only line up when a
+language's steps match the English count. The editor therefore offers one controlled reshape: a
+**Match English** button, shown when a list's count differs from English, sets that list to the
+English length (existing lines keep their place, missing ones are empty boxes, lines past the
+English count are marked for removal). It's saved as one whole-list edit (`fieldPath`
+`ingredients` / `instructions`) and approved like any other edit. Rules, enforced in
+`edit-create.js`: saving a list edit drops the translator's own pending item edits on that list
+(folded into the list in the editor) and any rejected ones; it is refused (409) while someone else
+has a pending item edit on that list; an item edit is refused (409) while a list edit is pending on
+its list. At approve time an item edit in the same batch as a list edit for the same list is
+skipped as a conflict (`replaced-by-list`). The approve dry run also returns `countWarnings`
+(lists in the batch's recipes that would still differ from English, or hold an empty line), shown
+in the confirm panel; approving is still allowed. Free-form add/remove/reorder is still v2.
+
+**Blank-line filter (2026-12).** Empty or space-only ingredient and step lines are left out of
+built pages, JSON-LD and the public `recipes.<lang>.json`, and out of the admin Preview. Steps keep
+their original number for their photos (`netlify/functions/_shared/listItems.js`).
 
 ---
 

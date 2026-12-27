@@ -21,6 +21,64 @@ const POLL_MAX_ATTEMPTS = 24;
 const isPublishEdit = (edit) => edit.fieldPath === 'published';
 const visibilityLabel = (value) => (value === 'true' ? 'Published' : 'Not published');
 
+// Whole-list changes ("Match English") carry the list as JSON and are
+// shown as two lists, with changed, empty and removed lines marked.
+const LIST_LABELS = { ingredients: 'Ingredients', instructions: 'Instructions' };
+const LIST_NOUNS = { ingredients: ['ingredient', 'ingredients'], instructions: ['step', 'steps'] };
+const isListEdit = (edit) => Object.prototype.hasOwnProperty.call(LIST_LABELS, edit.fieldPath);
+const langLabel = (code) => (LANGS.find((l) => l.code === code) || { label: code }).label;
+function parseList(value) {
+  try {
+    const list = JSON.parse(value);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+const isBlank = (item) => typeof item !== 'string' || item.trim() === '';
+
+function listDiffParts(edit) {
+  const oldList = parseList(edit.oldValue);
+  const newList = parseList(edit.newValue);
+  return {
+    old: (
+      <ol className="val-list val-list-old">
+        {oldList.map((item, i) => (
+          <li key={i} className={i >= newList.length ? 'val-list-removed' : undefined}>
+            {isBlank(item) ? <span className="val-empty">(empty)</span> : <span className="val-old">{item}</span>}
+          </li>
+        ))}
+      </ol>
+    ),
+    new: (
+      <>
+        <ol className="val-list val-list-new">
+          {newList.map((item, i) => (
+            <li key={i}>
+              {isBlank(item)
+                ? <span className="val-empty">(empty)</span>
+                : <span className={item === oldList[i] ? 'val-same' : 'val-new'}>{item}</span>}
+            </li>
+          ))}
+        </ol>
+        <span className="val-list-count" dir="ltr">
+          {oldList.length} → {newList.length} lines, English has {edit.englishCount}
+        </span>
+      </>
+    ),
+  };
+}
+
+// One line of the confirm panel's count warning, e.g.
+// "Pizza, Arabic: 3 ingredients, English has 27".
+function warningLine(w) {
+  const [one, many] = LIST_NOUNS[w.field] || ['line', 'lines'];
+  let line = `${w.title}, ${langLabel(w.lang)}: ${w.count} ${w.count === 1 ? one : many}`;
+  if (w.count !== w.englishCount) line += `, English has ${w.englishCount}`;
+  if (w.blanks > 0) line += `, ${w.blanks} empty`;
+  return line;
+}
+
 async function fetchLastBuild() {
   const res = await fetch('/metadata.json?t=' + Date.now());
   if (!res.ok) return null;
@@ -229,6 +287,7 @@ export default function RecipeApprovalView() {
                   const isRejected = rejected.has(edit.id);
                   const isPublish = isPublishEdit(edit);
                   const rtl = !isPublish && edit.lang === 'ar';
+                  const listDiff = isListEdit(edit) ? listDiffParts(edit) : null;
                   return (
                     <tr key={edit.id} className={`row-changed${isRejected ? ' row-rejected' : ''}${isPublish ? ' row-publish' : ''}`}>
                       <td>
@@ -251,15 +310,19 @@ export default function RecipeApprovalView() {
                         />
                       </td>
                       <td className="lang-cell">{edit.lang}</td>
-                      <td className="key-cell" title={edit.fieldPath}>{isPublish ? 'Visibility' : edit.fieldPath}</td>
+                      <td className="key-cell" title={edit.fieldPath}>
+                        {isPublish ? 'Visibility' : listDiff ? `${LIST_LABELS[edit.fieldPath]} (whole list)` : edit.fieldPath}
+                      </td>
                       <td dir={rtl ? 'rtl' : 'ltr'} className={rtl ? 'val-cell-rtl' : undefined}>
                         {isPublish
                           ? <span className="val-old">{visibilityLabel(edit.oldValue)}</span>
+                          : listDiff ? listDiff.old
                           : edit.oldValue ? <span className="val-old">{edit.oldValue}</span> : <span className="val-empty">(empty)</span>}
                       </td>
                       <td dir={rtl ? 'rtl' : 'ltr'} className={rtl ? 'val-cell-rtl' : undefined}>
                         {isPublish
                           ? <span className="val-new">{visibilityLabel(edit.newValue)}</span>
+                          : listDiff ? listDiff.new
                           : edit.newValue ? <span className="val-new">{edit.newValue}</span> : <span className="val-empty">(empty)</span>}
                       </td>
                       <td className="recipe-approval-editor">{edit.editorEmail}</td>
@@ -334,6 +397,12 @@ export default function RecipeApprovalView() {
               <> <strong>{confirmInfo.totalConflicts}</strong> conflicting edit{confirmInfo.totalConflicts === 1 ? '' : 's'} will be skipped (the live value changed since staging).</>
             )}
           </p>
+          {confirmInfo.countWarnings && confirmInfo.countWarnings.length > 0 && (
+            <div className="recipe-approve-count-warning">
+              <p>These lists still don't match English. You can still publish.</p>
+              <ul>{confirmInfo.countWarnings.map((w) => <li key={`${w.slug}|${w.lang}|${w.field}`}>{warningLine(w)}</li>)}</ul>
+            </div>
+          )}
           <p className="recipe-approve-confirm-warning">This commits to the repo and deploys the live site. It cannot be undone from here.</p>
           <div className="btn-row">
             <button className="recipe-approve-confirm-yes" onClick={confirmApprove} disabled={confirmInfo.totalApplied === 0}>

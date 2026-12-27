@@ -33,8 +33,11 @@ export default function buildRecipePageHtml(recipe, lang, dir, labels) {
   const description = (recipe.description && recipe.description[lang]) || '';
   const category = (recipe.recipeCategory && recipe.recipeCategory[lang]) || '';
   const cuisine = (recipe.recipeCuisine && recipe.recipeCuisine[lang]) || '';
-  const ingredients = (recipe.ingredients && recipe.ingredients[lang]) || [];
-  const instructions = (recipe.instructions && recipe.instructions[lang]) || [];
+  // Empty or space-only lines are left out, as the real build does
+  // (netlify/functions/_shared/listItems.js), so Preview matches the page.
+  const filled = item => typeof item === 'string' && item.trim() !== '';
+  const ingredients = ((recipe.ingredients && recipe.ingredients[lang]) || []).filter(filled);
+  const instructions = ((recipe.instructions && recipe.instructions[lang]) || []).filter(filled);
 
   const t = (key, fallback) => (labels && labels[key]) || fallback;
   const yieldText = (recipe.recipeYield && recipe.recipeYield[lang]) || '';

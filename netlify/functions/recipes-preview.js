@@ -1,7 +1,7 @@
 const https = require('https');
 const { requireRole } = require('./_shared/requireRole');
 const { getSql } = require('./_shared/db');
-const { getFieldValue } = require('./_shared/fieldPath');
+const { getFieldValue, isListPath } = require('./_shared/fieldPath');
 
 const GITHUB_REPO = process.env.GITHUB_REPO || 'SirEvelyn0116/shehirian-modular';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'translation-pipeline';
@@ -70,6 +70,11 @@ exports.handler = async (event, context) => {
         newValue: edit.new_value,
         editorEmail: edit.editor_email,
         updatedAt: edit.updated_at,
+        // Whole-list edits ("Match English"): the English length, so the
+        // approver can see whether the new list matches it.
+        ...(isListPath(edit.field_path)
+          ? { englishCount: ((recipe[edit.field_path] && recipe[edit.field_path].en) || []).length }
+          : {}),
       });
 
       totalChanges++;

@@ -17,9 +17,21 @@ function parseFieldPath(fieldPath) {
 // comparison working unchanged for it.
 const PUBLISHED = 'published';
 
+// Whole-list paths ("Match English"): a bare `ingredients` or
+// `instructions`, with no index, stands for the language's entire list. Its
+// value travels through the edits table as the list in JSON, so the same
+// string comparison guards it against stale writes. Item paths
+// (`ingredients[2]`) are unchanged. See build spec §1.
+const LIST_FIELDS = ['ingredients', 'instructions'];
+const isListPath = (fieldPath) => LIST_FIELDS.includes(fieldPath);
+
 function getFieldValue(recipe, fieldPath, lang) {
   if (fieldPath === PUBLISHED) {
     return String(!!(recipe.published && recipe.published[lang] === true));
+  }
+  if (isListPath(fieldPath)) {
+    const list = recipe[fieldPath] && recipe[fieldPath][lang];
+    return JSON.stringify(Array.isArray(list) ? list : []);
   }
   const { key, index } = parseFieldPath(fieldPath);
   const field = recipe[key];
@@ -38,6 +50,11 @@ function setFieldValue(recipe, fieldPath, lang, value) {
     recipe.published[lang] = value === true || value === 'true';
     return;
   }
+  if (isListPath(fieldPath)) {
+    if (!recipe[fieldPath]) recipe[fieldPath] = {};
+    recipe[fieldPath][lang] = JSON.parse(value);
+    return;
+  }
   const { key, index } = parseFieldPath(fieldPath);
   if (!recipe[key]) recipe[key] = {};
   if (index !== null) {
@@ -48,4 +65,4 @@ function setFieldValue(recipe, fieldPath, lang, value) {
   }
 }
 
-module.exports = { PUBLISHED, parseFieldPath, getFieldValue, setFieldValue };
+module.exports = { PUBLISHED, LIST_FIELDS, isListPath, parseFieldPath, getFieldValue, setFieldValue };

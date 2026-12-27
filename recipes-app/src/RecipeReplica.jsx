@@ -3,7 +3,7 @@ import { apiGet, apiPost } from './api.js';
 import formatDuration from './formatDuration.js';
 import EditableField from './EditableField.jsx';
 import RecipePagePreview from './RecipePagePreview.jsx';
-import { buildEditableFieldPaths, getFieldValue, applyCurrentEdits } from './fieldUtils.js';
+import { ARRAY_FIELDS, isListPath, listOf, buildEditableFieldPaths, getFieldValue, applyCurrentEdits } from './fieldUtils.js';
 
 // Target languages a reviewer can pick in the editable column. Arabic is
 // first/default since that's where the primary work is; Armenian and French
@@ -55,9 +55,50 @@ function RecipeColumn({ recipe, lang, dir }) {
 // spot is an EditableField wired to fieldStates instead of plain text. Times
 // stay read-only in both columns: they're language-neutral (build spec §1),
 // not part of the fieldPath grammar at all.
-function EditableRecipeColumn({ recipe, lang, dir, fieldStates, onCommit }) {
+function EditableRecipeColumn({ recipe, lang, langLabel, dir, fieldStates, onCommit, match }) {
   const ingredients = (recipe.ingredients && recipe.ingredients[lang]) || [];
   const instructions = (recipe.instructions && recipe.instructions[lang]) || [];
+
+  // One list section: the usual box per existing line, or, once Match
+  // English has been pressed (or a whole-list change is pending), the
+  // list-shaped editor. A count line and the Match English button show
+  // whenever the line count differs from English.
+  function list(key, Tag, items) {
+    const englishItems = listOf(recipe, key, 'en');
+    const state = fieldStates[key];
+    if (state && state.list) {
+      return (
+        <MatchEnglishList
+          tag={Tag}
+          state={state}
+          englishItems={englishItems}
+          liveItems={items}
+          dir={dir}
+          canUndo={match.canUndo(key)}
+          onItemCommit={(i, v) => match.onItemCommit(key, i, v)}
+          onUndo={() => match.onUndo(key)}
+        />
+      );
+    }
+    const rejection = match.rejection(key);
+    return (
+      <>
+        {items.length !== englishItems.length && (
+          <div className="match-english-bar" dir="ltr">
+            <span className="match-english-count">{countLine(key, langLabel, items.length, englishItems.length)}</span>
+            <button type="button" className="match-english-btn" onClick={() => match.onMatch(key)}>Match English</button>
+          </div>
+        )}
+        {rejection && (
+          <p className="match-english-rejected" dir="ltr">
+            A Match English change to this list was rejected{rejection.by ? ` by ${rejection.by}` : ''}
+            {rejection.reason ? <>: <bdi>{rejection.reason}</bdi></> : '.'}
+          </p>
+        )}
+        <Tag>{items.map((_, i) => <li key={i}>{field(`${key}[${i}]`)}</li>)}</Tag>
+      </>
+    );
+  }
 
   function field(fieldPath) {
     const state = fieldStates[fieldPath];
@@ -88,16 +129,58 @@ function EditableRecipeColumn({ recipe, lang, dir, fieldStates, onCommit }) {
         <strong>Total:</strong> {formatDuration(recipe.totalTime, lang)}
       </p>
 
-      <section className="recipe-replica-section">
+      <section className="recipe-replica-section recipe-ingredients-section">
         <h3>Ingredients</h3>
-        <ul>{ingredients.map((_, i) => <li key={i}>{field(`ingredients[${i}]`)}</li>)}</ul>
+        {list('ingredients', 'ul', ingredients)}
       </section>
 
       <section className="recipe-replica-section recipe-instructions">
         <h3>Instructions</h3>
-        <ol>{instructions.map((_, i) => <li key={i}>{field(`instructions[${i}]`)}</li>)}</ol>
+        {list('instructions', 'ol', instructions)}
       </section>
     </div>
+  );
+}
+
+// How a list's length compares with English, shown above a list that
+// differs: "French has 3 ingredients, English has 27."
+const LIST_NOUNS = { ingredients: ['ingredient', 'ingredients'], instructions: ['step', 'steps'] };
+function countLine(key, langLabel, count, englishCount) {
+  const [one, many] = LIST_NOUNS[key];
+  return `${langLabel} has ${count} ${count === 1 ? one : many}, English has ${englishCount}.`;
+}
+
+// A list in "Match English" mode: one box per English line, the lines that
+// will be removed (past the English count), and the lines as they are live
+// now, for reference while moving text between boxes. Approved as one
+// whole-list change (build spec §1).
+function MatchEnglishList({ tag, state, englishItems, liveItems, dir, canUndo, onItemCommit, onUndo }) {
+  const listEl = (className, children) =>
+    tag === 'ol' ? <ol className={className}>{children}</ol> : <ul className={className}>{children}</ul>;
+  return (
+    <>
+      {listEl('match-english-list', state.value.map((item, i) => (
+          <li key={i}>
+            <EditableField value={item} status={state.status} dir={dir} onCommit={v => onItemCommit(i, v)} />
+            {englishItems[i] !== undefined && <span className="match-english-ref" dir="ltr">EN: {englishItems[i]}</span>}
+          </li>
+        )))}
+      {state.removed.length > 0 && (
+        <div className="match-english-removed" dir="ltr">
+          <p>These lines will be removed when this change is approved:</p>
+          <ul>{state.removed.map((item, i) => <li key={i}><s><bdi dir={dir}>{item}</bdi></s></li>)}</ul>
+        </div>
+      )}
+      {liveItems.length > 0 && (
+        <details className="match-english-old" dir="ltr">
+          <summary>Lines as they are now ({liveItems.length})</summary>
+          {listEl(undefined, liveItems.map((item, i) => <li key={i}><bdi dir={dir}>{item}</bdi></li>))}
+        </details>
+      )}
+      {canUndo && (
+        <button type="button" className="match-english-undo" onClick={onUndo}>Undo Match English</button>
+      )}
+    </>
   );
 }
 
@@ -116,6 +199,9 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
   const [viewMode, setViewMode] = useState('edit'); // 'edit' | 'preview'
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  // Match English, before saving: the item boxes a list had, kept so Undo
+  // can put them back. Keyed by list ('ingredients' | 'instructions').
+  const [listStash, setListStash] = useState({});
 
   useEffect(() => {
     setRecipe(null);
@@ -166,7 +252,16 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
         };
       }
     });
+    // A pending whole-list change replaces that list's item boxes.
+    ARRAY_FIELDS.forEach(key => {
+      const listEdit = myEditsRef.current.find(e => e.recipe_slug === slug && e.lang === lang && e.field_path === key && e.status !== 'rejected');
+      if (!listEdit) return;
+      Object.keys(initial).filter(fp => fp.startsWith(`${key}[`)).forEach(fp => { delete initial[fp]; });
+      const value = JSON.parse(listEdit.new_value);
+      initial[key] = { value, status: 'pending', list: true, removed: listOf(recipe, key, lang).slice(value.length) };
+    });
     setFieldStates(initial);
+    setListStash({});
   }, [recipe, lang, slug]);
 
   const dir = dirFor(lang);
@@ -208,6 +303,58 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
     });
   }
 
+  // Match English: reshape this list to the English length. Lines already
+  // there (including unsaved and pending edits to them) keep their place,
+  // missing ones become empty boxes, and lines past the English count are
+  // marked for removal. Saved as one whole-list change.
+  function handleMatch(key) {
+    const englishCount = listOf(recipe, key, 'en').length;
+    const itemPaths = Object.keys(fieldStates)
+      .filter(fp => fp.startsWith(`${key}[`))
+      .sort((a, b) => Number(a.slice(key.length + 1, -1)) - Number(b.slice(key.length + 1, -1)));
+    const current = itemPaths.map(fp => fieldStates[fp].value);
+    const value = Array.from({ length: englishCount }, (_, i) => (i < current.length ? current[i] : ''));
+    const stash = {};
+    itemPaths.forEach(fp => { stash[fp] = fieldStates[fp]; });
+    setListStash(prev => ({ ...prev, [key]: stash }));
+    setFieldStates(prev => {
+      const next = { ...prev };
+      itemPaths.forEach(fp => { delete next[fp]; });
+      next[key] = { value, status: 'dirty', list: true, removed: current.slice(englishCount) };
+      return next;
+    });
+  }
+
+  function handleMatchUndo(key) {
+    const stash = listStash[key];
+    if (!stash) return;
+    setFieldStates(prev => {
+      const next = { ...prev, ...stash };
+      delete next[key];
+      return next;
+    });
+    setListStash(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handleListItemCommit(key, index, newValue) {
+    setFieldStates(prev => {
+      const current = prev[key];
+      if (!current || current.value[index] === newValue) return prev;
+      const value = [...current.value];
+      value[index] = newValue;
+      return { ...prev, [key]: { ...current, value, status: 'dirty' } };
+    });
+  }
+
+  function listRejection(key) {
+    const rejected = myEdits.find(e => e.recipe_slug === slug && e.lang === lang && e.field_path === key && e.status === 'rejected');
+    return rejected ? { reason: rejected.reject_reason, by: rejected.resolved_by } : null;
+  }
+
   function handleBack() {
     if (!confirmLeaveIfDirty()) return;
     onBack();
@@ -220,14 +367,17 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
     setSaving(true);
     setSaveError(null);
 
+    // A whole-list change goes to the API as JSON, with the English list and
+    // the live list as they are now (the conflict guard compares the latter).
+    const asSent = (fieldPath, value) => (isListPath(fieldPath) ? JSON.stringify(value || []) : value);
     const results = await Promise.allSettled(dirtyPaths.map(fieldPath =>
       apiPost('/api/edits', {
         recipeSlug: slug,
         lang,
         fieldPath,
-        refValue: getFieldValue(recipe, fieldPath, 'en'),
-        oldValue: getFieldValue(recipe, fieldPath, lang),
-        newValue: fieldStates[fieldPath].value,
+        refValue: asSent(fieldPath, getFieldValue(recipe, fieldPath, 'en')),
+        oldValue: asSent(fieldPath, getFieldValue(recipe, fieldPath, lang)),
+        newValue: asSent(fieldPath, fieldStates[fieldPath].value),
       }).then(edit => ({ fieldPath, edit }))
     ));
 
@@ -237,7 +387,8 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
         if (r.status === 'fulfilled') {
           const { fieldPath, edit } = r.value;
           // Saved = a fresh submission, so the old rejection note goes.
-          next[fieldPath] = { ...next[fieldPath], status: 'pending', value: edit.new_value, rejection: null };
+          const value = isListPath(fieldPath) ? JSON.parse(edit.new_value) : edit.new_value;
+          next[fieldPath] = { ...next[fieldPath], status: 'pending', value, rejection: null };
         }
         // rejected -> leave as 'dirty', nothing lost, retry via Save again
       });
@@ -248,9 +399,19 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
     // fieldStates from up-to-date pending values instead of the stale list
     // fetched at recipe-load time.
     const savedEdits = results.filter(r => r.status === 'fulfilled').map(r => r.value.edit);
+    const savedLists = savedEdits.filter(e => isListPath(e.field_path)).map(e => e.field_path);
+    if (savedLists.length > 0) {
+      // Saved: Undo no longer applies, and the server has dropped this
+      // list's item edits (folded into the list), so drop them here too.
+      setListStash(prev => {
+        const next = { ...prev };
+        savedLists.forEach(key => { delete next[key]; });
+        return next;
+      });
+    }
     if (savedEdits.length > 0) {
       setMyEdits(prev => {
-        const next = [...prev];
+        const next = prev.filter(e => !(e.recipe_slug === slug && e.lang === lang && savedLists.some(key => e.field_path.startsWith(`${key}[`))));
         savedEdits.forEach(edit => {
           const i = next.findIndex(e => e.recipe_slug === edit.recipe_slug && e.lang === edit.lang && e.field_path === edit.field_path);
           if (i >= 0) next[i] = edit; else next.push(edit);
@@ -310,7 +471,21 @@ export default function RecipeReplica({ slug, onBack, initialLang, onLangChange 
                     </button>
                   ))}
                 </div>
-                <EditableRecipeColumn recipe={recipe} lang={lang} dir={dir} fieldStates={fieldStates} onCommit={handleFieldCommit} />
+                <EditableRecipeColumn
+                  recipe={recipe}
+                  lang={lang}
+                  langLabel={TARGET_LANGS.find(l => l.code === lang).label}
+                  dir={dir}
+                  fieldStates={fieldStates}
+                  onCommit={handleFieldCommit}
+                  match={{
+                    onMatch: handleMatch,
+                    onUndo: handleMatchUndo,
+                    onItemCommit: handleListItemCommit,
+                    canUndo: key => !!listStash[key],
+                    rejection: listRejection,
+                  }}
+                />
               </div>
             </div>
           ) : (
